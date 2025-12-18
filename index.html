@@ -100,7 +100,7 @@
             display: flex;
             align-items: center;
             justify-content: center;
-            border-radius: 0.75rem; /* 少し角丸を小さくして密度に対応 */
+            border-radius: 0.75rem;
             box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.3), 0 2px 4px -1px rgba(0, 0, 0, 0.2);
         }
 
@@ -127,13 +127,20 @@
             border-style: solid;
         }
         
-        /* ステージ2用の小さなフォントサイズ調整 */
         .stage-2 .card-back {
             font-size: 2rem;
             border-width: 3px;
         }
         .stage-2 .card-front {
             font-size: 1.5rem;
+        }
+
+        .stage-3 .card-back {
+            font-size: 1.6rem;
+            border-width: 2px;
+        }
+        .stage-3 .card-front {
+            font-size: 1.2rem;
         }
 
         @keyframes shake {
@@ -196,6 +203,14 @@
             to { opacity: 1; }
         }
 
+        .hint-pulse {
+            animation: pulse-text 2s infinite;
+        }
+        @keyframes pulse-text {
+            0%, 100% { opacity: 0.8; }
+            50% { opacity: 1; transform: scale(1.05); }
+        }
+
     </style>
 </head>
 <body class="flex flex-col items-center justify-center p-4">
@@ -205,7 +220,10 @@
         <h1 class="text-4xl md:text-5xl font-extrabold mb-1 drop-shadow-lg title-text tracking-tight">
             <span class="accent-text text-6xl px-2">１０</span>をつくれ！
         </h1>
-        <p id="stage-display" class="text-indigo-400 font-bold tracking-widest text-sm">STAGE 1</p>
+        <div class="flex flex-col items-center">
+            <p id="stage-display" class="text-indigo-400 font-bold tracking-widest text-sm mb-1">STAGE 1</p>
+            <p id="rule-hint" class="text-emerald-400 text-xl font-bold hint-pulse hidden">３まい えらんで １０ にしてね！</p>
+        </div>
     </header>
 
     <!-- Game Status -->
@@ -281,7 +299,7 @@
             2: ['text-blue-500', 'border-blue-500'],
             3: ['text-emerald-500', 'border-emerald-500'],
             4: ['text-amber-500', 'border-amber-500'],
-            5: ['text-yellow-500', 'border-yellow-500'], // Level 2用
+            5: ['text-yellow-500', 'border-yellow-500'], 
             6: ['text-purple-600', 'border-purple-600'],
             7: ['text-cyan-500', 'border-cyan-500'], 
             8: ['text-rose-500', 'border-rose-500'], 
@@ -290,13 +308,14 @@
         
         let cards = []; 
         let flippedCards = []; 
-        let matchedPairs = 0;
+        let matchedSets = 0; 
         let moves = 0;
         let isLockBoard = false;
         let currentLevel = 1;
-        let totalPairs = 8;
+        let totalSets = 8;
+        let cardsToSelect = 2; 
 
-        // タイムアウト管理用変数
+        // タイムアウト管理
         let timerInterval;
         let startTime;
         let isTimerRunning = false;
@@ -317,31 +336,64 @@
         const finalMovesElement = document.getElementById('final-moves');
         const finalTimeElement = document.getElementById('final-time');
         const stageDisplayElement = document.getElementById('stage-display');
+        const ruleHintElement = document.getElementById('rule-hint');
         const msgTitleElement = document.getElementById('msg-title');
         const nextBtnElement = document.getElementById('next-btn');
         const statusBarElement = document.getElementById('status-bar');
 
         // Level Data Generation
         function getLevelCards(level) {
+            let deck = [];
+            
             if (level === 1) {
-                // 16 cards (8 pairs)
-                return [1, 2, 3, 4, 6, 7, 8, 9, 1, 2, 3, 4, 6, 7, 8, 9];
-            } else {
-                // 36 cards (18 pairs)
-                // (1,9), (2,8), (3,7), (4,6) each 4 pairs = 16 pairs (32 cards)
-                // (5,5) 2 pairs = 4 cards
-                let deck = [];
-                // 1-4, 6-9 x 4 sets
-                for (let i = 0; i < 4; i++) {
-                     deck.push(1, 2, 3, 4, 6, 7, 8, 9);
+                // Stage 1: 16 cards (8 pairs of 2)
+                const pairs = [
+                    [1, 9], [2, 8], [3, 7], [4, 6]
+                ];
+                for (let i = 0; i < 2; i++) {
+                    pairs.forEach(pair => {
+                        deck.push(...pair);
+                    });
                 }
-                // 5 x 4
+                return deck;
+
+            } else if (level === 2) {
+                // Stage 2: 36 cards (18 pairs of 2)
+                const pairs = [
+                    [1, 9], [2, 8], [3, 7], [4, 6]
+                ];
+                for (let i = 0; i < 4; i++) {
+                    pairs.forEach(pair => {
+                        deck.push(...pair);
+                    });
+                }
                 deck.push(5, 5, 5, 5);
+                return deck;
+
+            } else {
+                // Stage 3: 48 cards (16 sets of 3)
+                // 詰みを防ぐ「完全解決可能デッキ」の構成
+                // パターンA: {2, 4, 4}
+                // パターンB: {3, 3, 4}
+                // パターンC: {2, 3, 5}
+                // パターンD: {2, 2, 6} (New: 6を追加、互換性あり)
+                
+                const triples = [
+                    [2, 4, 4], 
+                    [3, 3, 4], 
+                    [2, 3, 5],
+                    [2, 2, 6] 
+                ];
+                // 16セット作成 (4パターンを4回ずつ = 16セット)
+                for (let i = 0; i < 4; i++) {
+                    triples.forEach(set => {
+                        deck.push(...set);
+                    });
+                }
                 return deck;
             }
         }
 
-        // Start Button Action
         function startGame() {
             startOverlay.classList.add('opacity-0', 'pointer-events-none');
             setTimeout(() => {
@@ -350,27 +402,22 @@
             }, 300);
         }
 
-        // Reset
         function resetGame() {
-            // 現在のレベルでリセット
             initGame();
         }
 
-        // Next Level
         function nextLevel() {
             closeOverlay();
-            // オーバーレイが完全に消えるのを待ってから初期化
             setTimeout(() => {
-                if (currentLevel === 1) {
-                    currentLevel = 2;
+                if (currentLevel < 3) {
+                    currentLevel++;
                 } else {
-                    currentLevel = 1; // Loop back or finish
+                    currentLevel = 1; 
                 }
                 initGame();
             }, 500);
         }
 
-        // Init Game
         function initGame() {
             stopFireworks();
             
@@ -382,30 +429,44 @@
             cardSpinTimeouts.forEach(t => clearTimeout(t));
             cardSpinTimeouts = [];
 
-            cards = getLevelCards(currentLevel);
-            totalPairs = cards.length / 2;
+            // Reset selection state immediately
             flippedCards = [];
-            matchedPairs = 0;
-            moves = 0;
             isLockBoard = false;
+
+            // Configure Level
+            cards = getLevelCards(currentLevel);
+            
+            if (currentLevel === 3) {
+                cardsToSelect = 3;
+                ruleHintElement.classList.remove('hidden');
+            } else {
+                cardsToSelect = 2; 
+                ruleHintElement.classList.add('hidden');
+            }
+            
+            totalSets = cards.length / cardsToSelect;
+            matchedSets = 0;
+            moves = 0;
             
             // UI Update
             movesElement.textContent = moves;
-            pairsLeftElement.textContent = totalPairs;
+            pairsLeftElement.textContent = totalSets;
             stageDisplayElement.textContent = `STAGE ${currentLevel}`;
             gridElement.innerHTML = '';
             
-            // Grid Layout & Sizing Adjustments based on Level
-            gridElement.classList.remove('grid-cols-4', 'grid-cols-6', 'stage-2');
-            statusBarElement.classList.remove('max-w-md', 'max-w-2xl');
-            gridElement.classList.remove('max-w-md', 'max-w-2xl');
+            // Layout Reset
+            gridElement.className = 'grid gap-3 w-full aspect-square mx-auto mb-10 transition-all duration-500 ease-in-out';
+            statusBarElement.className = 'flex justify-between w-full mb-6 px-2 gap-3';
 
             if (currentLevel === 1) {
                 gridElement.classList.add('grid-cols-4', 'max-w-md');
                 statusBarElement.classList.add('max-w-md');
-            } else {
+            } else if (currentLevel === 2) {
                 gridElement.classList.add('grid-cols-6', 'max-w-2xl', 'stage-2');
                 statusBarElement.classList.add('max-w-2xl');
+            } else {
+                gridElement.classList.add('grid-cols-6', 'md:grid-cols-8', 'max-w-4xl', 'stage-3');
+                statusBarElement.classList.add('max-w-4xl');
             }
 
             stopTimer();
@@ -426,7 +487,7 @@
 
                 const front = document.createElement('div');
                 front.className = 'card-face card-front';
-                front.innerHTML = '<i class="fas fa-shapes opacity-60"></i>'; // Size handled by CSS
+                front.innerHTML = '<i class="fas fa-shapes opacity-60"></i>';
 
                 const back = document.createElement('div');
                 const colors = colorMap[number] || ['text-gray-700', 'border-gray-500'];
@@ -440,13 +501,11 @@
                 gridElement.appendChild(cardContainer);
             });
 
-            // メニュー非表示
             overlayElement.classList.add('hidden');
             overlayElement.classList.remove('opacity-0'); 
             overlayElement.style.opacity = ""; 
         }
 
-        // Timer Logic
         function startTimer() {
             if (isTimerRunning) return;
             isTimerRunning = true;
@@ -482,7 +541,7 @@
             card.classList.add('flipped');
             flippedCards.push(card);
 
-            if (flippedCards.length === 2) {
+            if (flippedCards.length === cardsToSelect) {
                 moves++;
                 movesElement.textContent = moves;
                 checkForMatch();
@@ -491,12 +550,10 @@
 
         function checkForMatch() {
             isLockBoard = true;
-            const card1 = flippedCards[0];
-            const card2 = flippedCards[1];
-            const val1 = parseInt(card1.dataset.value);
-            const val2 = parseInt(card2.dataset.value);
+            
+            const sum = flippedCards.reduce((acc, card) => acc + parseInt(card.dataset.value), 0);
 
-            if (val1 + val2 === 10) {
+            if (sum === 10) {
                 disableCards();
             } else {
                 unflipCards();
@@ -504,28 +561,33 @@
         }
 
         function disableCards() {
-            const card1 = flippedCards[0];
-            const card2 = flippedCards[1];
+            const currentFlipped = [...flippedCards];
 
             setTimeout(() => {
-                card1.classList.add('matched-visible', 'success-anim');
-                card2.classList.add('matched-visible', 'success-anim');
+                currentFlipped.forEach(card => {
+                    card.classList.add('matched-visible', 'success-anim');
+                });
                 
-                showFloatingText(card1, "10!!");
-                showFloatingText(card2, "10!!");
+                currentFlipped.forEach(card => {
+                    showFloatingText(card, "10!!");
+                });
 
                 setTimeout(() => {
-                    card1.classList.add('settled');
-                    card2.classList.add('settled');
+                    currentFlipped.forEach(card => {
+                        card.classList.add('settled');
+                    });
                 }, 800);
 
-                matchedPairs++;
-                pairsLeftElement.textContent = totalPairs - matchedPairs;
+                matchedSets++;
+                // 残りペア数の表示更新（負の数にならないようガード）
+                const remaining = Math.max(0, totalSets - matchedSets);
+                pairsLeftElement.textContent = remaining;
 
                 flippedCards = [];
                 isLockBoard = false;
 
-                if (matchedPairs === totalPairs) {
+                // クリア判定
+                if (remaining === 0) {
                     stopTimer(); 
                     gameFinishTimeout = setTimeout(gameFinished, 800);
                 }
@@ -554,19 +616,19 @@
         }
 
         function unflipCards() {
-            const card1 = flippedCards[0];
-            const card2 = flippedCards[1];
+            const currentFlipped = [...flippedCards];
 
             setTimeout(() => {
-                card1.parentElement.classList.add('shake');
-                card2.parentElement.classList.add('shake');
+                currentFlipped.forEach(card => {
+                    card.parentElement.classList.add('shake');
+                });
             }, 400);
 
             setTimeout(() => {
-                card1.classList.remove('flipped');
-                card2.classList.remove('flipped');
-                card1.parentElement.classList.remove('shake');
-                card2.parentElement.classList.remove('shake');
+                currentFlipped.forEach(card => {
+                    card.classList.remove('flipped');
+                    card.parentElement.classList.remove('shake');
+                });
                 
                 flippedCards = [];
                 isLockBoard = false;
@@ -577,16 +639,14 @@
             finalMovesElement.textContent = moves;
             finalTimeElement.textContent = timerElement.textContent;
             
-            // Update Menu Text based on Level
-            if (currentLevel === 1) {
+            if (currentLevel < 3) {
                 msgTitleElement.textContent = "クリア！";
                 nextBtnElement.textContent = "次のステージへ";
-                nextBtnElement.onclick = nextLevel;
             } else {
-                msgTitleElement.textContent = "全ステージクリア！";
+                msgTitleElement.textContent = "全ステージ完全制覇！";
                 nextBtnElement.textContent = "最初に戻る";
-                nextBtnElement.onclick = nextLevel; // Will reset to 1
             }
+            nextBtnElement.onclick = nextLevel;
 
             startFireworks();
 
@@ -659,14 +719,14 @@
             if (!isFireworksActive && particles.length === 0) return;
 
             ctx.globalCompositeOperation = 'destination-out';
-            ctx.fillStyle = 'rgba(0, 0, 0, 0.1)'; // Trails
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.1)'; 
             ctx.fillRect(0, 0, canvas.width, canvas.height);
             ctx.globalCompositeOperation = 'lighter';
 
             particles.forEach((p, index) => {
                 p.x += p.vx;
                 p.y += p.vy;
-                p.vy += 0.1; // Gravity
+                p.vy += 0.1; 
                 p.alpha -= p.decay;
 
                 ctx.beginPath();
