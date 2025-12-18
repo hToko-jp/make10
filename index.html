@@ -1,0 +1,715 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>１０をつくれ！</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;700;800&display=swap');
+
+        body {
+            font-family: 'M PLUS Rounded 1c', sans-serif;
+            background-color: #0f172a;
+            color: #f8fafc;
+            min-height: 100vh;
+            user-select: none;
+            overflow-x: hidden;
+        }
+
+        .card-container {
+            perspective: 1000px;
+            z-index: 1;
+        }
+
+        .card {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            transform-style: preserve-3d;
+            transition: transform 0.6s cubic-bezier(0.4, 0.0, 0.2, 1);
+            cursor: pointer;
+        }
+
+        .card.flipped {
+            transform: rotateY(180deg);
+        }
+
+        .card.matched {
+            transform: rotateY(180deg);
+            opacity: 0; 
+            pointer-events: none;
+            transition: transform 0.6s, opacity 0.5s 0.6s; 
+        }
+
+        .card.matched-visible {
+            transform: rotateY(180deg);
+            opacity: 1;
+            filter: grayscale(0%);
+            cursor: default;
+            box-shadow: none;
+        }
+
+        .card.matched-visible.settled {
+             opacity: 0.6;
+             filter: grayscale(30%);
+             transition: opacity 1s, filter 1s;
+        }
+
+        .card.matched-visible.success-anim {
+            opacity: 1;
+            filter: none;
+            animation: success-pop 0.6s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            z-index: 50;
+        }
+
+        /* --- クリア時の回転アニメーション --- */
+        @keyframes celebrate-spin {
+            0% { transform: rotateY(180deg) rotateZ(0deg); }
+            100% { transform: rotateY(180deg) rotateZ(360deg); }
+        }
+
+        .card.celebrate-spin {
+            animation: celebrate-spin 1s linear infinite; 
+            box-shadow: 0 0 15px rgba(255, 255, 255, 0.5);
+            opacity: 1 !important;
+            filter: grayscale(0%) !important;
+            z-index: 10;
+        }
+
+        /* --- 赤色点滅アニメーション --- */
+        @keyframes flash-red-anim {
+            0%, 100% { box-shadow: 0 0 0 rgba(239, 68, 68, 0); transform: scale(1) rotateY(180deg); border-color: transparent; }
+            50% { box-shadow: 0 0 40px rgba(220, 38, 38, 0.8); transform: scale(1.1) rotateY(180deg); border-color: rgba(220, 38, 38, 1); }
+        }
+
+        .card.flash-red {
+            animation: flash-red-anim 0.4s ease-in-out infinite;
+            z-index: 20;
+            opacity: 1 !important;
+            filter: none !important;
+            transform: rotateY(180deg) !important; 
+        }
+
+        .card-face {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            backface-visibility: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 0.75rem; /* 少し角丸を小さくして密度に対応 */
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.3), 0 2px 4px -1px rgba(0, 0, 0, 0.2);
+        }
+
+        .card-front {
+            background: linear-gradient(135deg, #4f46e5 0%, #312e81 100%);
+            color: white;
+            font-size: 2rem;
+            transform: rotateY(0deg);
+            border: 2px solid rgba(255,255,255,0.1);
+        }
+        
+        .card-front i {
+            filter: drop-shadow(0px 2px 4px rgba(0,0,0,0.5));
+            color: rgba(255,255,255,0.8);
+        }
+
+        .card-back {
+            background-color: white;
+            color: #1e293b;
+            font-size: 3rem;
+            font-weight: 800;
+            transform: rotateY(180deg);
+            border-width: 4px;
+            border-style: solid;
+        }
+        
+        /* ステージ2用の小さなフォントサイズ調整 */
+        .stage-2 .card-back {
+            font-size: 2rem;
+            border-width: 3px;
+        }
+        .stage-2 .card-front {
+            font-size: 1.5rem;
+        }
+
+        @keyframes shake {
+            0% { transform: rotateY(180deg) translateX(0); }
+            25% { transform: rotateY(180deg) translateX(-5px); }
+            50% { transform: rotateY(180deg) translateX(5px); }
+            75% { transform: rotateY(180deg) translateX(-5px); }
+            100% { transform: rotateY(180deg) translateX(0); }
+        }
+
+        .shake {
+            animation: shake 0.4s ease-in-out;
+        }
+
+        @keyframes success-pop {
+            0% { transform: scale(1) rotateY(180deg); }
+            50% { transform: scale(1.15) rotateY(180deg); box-shadow: 0 0 25px rgba(253, 224, 71, 0.8); }
+            100% { transform: scale(1) rotateY(180deg); }
+        }
+
+        .floating-text {
+            position: fixed;
+            pointer-events: none;
+            animation: floatUp 1.0s ease-out forwards;
+            font-weight: 900;
+            font-size: 4rem;
+            color: #fbbf24; 
+            -webkit-text-stroke: 2px #fff;
+            text-shadow: 0 0 10px rgba(251, 191, 36, 0.5);
+            z-index: 100;
+            white-space: nowrap;
+        }
+
+        @keyframes floatUp {
+            0% { transform: translateY(0) scale(0.5); opacity: 0; }
+            20% { transform: translateY(-20px) scale(1.2); opacity: 1; }
+            100% { transform: translateY(-80px) scale(1.0); opacity: 0; }
+        }
+        
+        .title-text {
+            color: #f1f5f9;
+        }
+        
+        .accent-text {
+            color: #818cf8;
+            display: inline-block;
+            position: relative;
+            text-shadow: 0 0 20px rgba(99, 102, 241, 0.4);
+        }
+        
+        #start-overlay {
+            background-color: rgba(15, 23, 42, 0.95);
+        }
+
+        .fade-in-overlay {
+            animation: fadeIn 0.5s ease-out forwards;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+
+    </style>
+</head>
+<body class="flex flex-col items-center justify-center p-4">
+
+    <!-- Header -->
+    <header class="text-center mb-6">
+        <h1 class="text-4xl md:text-5xl font-extrabold mb-1 drop-shadow-lg title-text tracking-tight">
+            <span class="accent-text text-6xl px-2">１０</span>をつくれ！
+        </h1>
+        <p id="stage-display" class="text-indigo-400 font-bold tracking-widest text-sm">STAGE 1</p>
+    </header>
+
+    <!-- Game Status -->
+    <div class="flex justify-between w-full max-w-md mb-6 px-2 gap-3" id="status-bar">
+        <div class="flex-1 bg-slate-800 px-2 py-3 rounded-2xl shadow-lg border border-slate-700 flex flex-col items-center group">
+            <span class="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Moves</span>
+            <span id="moves" class="text-white text-2xl font-black group-hover:text-indigo-400 transition-colors">0</span>
+        </div>
+        
+        <div class="flex-1 bg-slate-800 px-2 py-3 rounded-2xl shadow-lg border border-slate-700 flex flex-col items-center group">
+            <span class="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Time</span>
+            <span id="timer" class="text-white text-2xl font-black group-hover:text-emerald-400 transition-colors font-mono">00:00</span>
+        </div>
+
+        <div class="flex-1 bg-slate-800 px-2 py-3 rounded-2xl shadow-lg border border-slate-700 flex flex-col items-center group">
+            <span class="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Left</span>
+            <span id="pairs-left" class="text-white text-2xl font-black group-hover:text-pink-400 transition-colors">8</span>
+        </div>
+    </div>
+
+    <!-- Game Grid -->
+    <div class="grid grid-cols-4 gap-3 w-full max-w-md aspect-square mx-auto mb-10 transition-all duration-500 ease-in-out" id="game-grid">
+        <!-- Cards will be generated here -->
+    </div>
+
+    <!-- Controls -->
+    <div class="text-center">
+        <button onclick="resetGame()" class="bg-slate-700 hover:bg-slate-600 text-white font-bold py-3 px-10 rounded-full shadow-lg transform transition hover:scale-105 active:scale-95 text-lg flex items-center mx-auto gap-2 border border-slate-600">
+            <i class="fas fa-redo-alt"></i> リセット
+        </button>
+    </div>
+
+    <!-- Start Screen Overlay -->
+    <div id="start-overlay" class="fixed inset-0 z-50 flex flex-col items-center justify-center backdrop-blur-sm transition-opacity duration-500">
+        <h1 class="text-5xl md:text-7xl font-extrabold text-white mb-10 drop-shadow-[0_0_15px_rgba(255,255,255,0.3)] tracking-tight">
+            <span class="text-indigo-400">10</span>をつくれ！
+        </h1>
+        <button onclick="startGame()" class="bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-6 px-16 rounded-full shadow-[0_0_30px_rgba(79,70,229,0.4)] transform transition hover:scale-110 active:scale-95 text-3xl animate-pulse ring-4 ring-indigo-900">
+            START
+        </button>
+        <p class="mt-8 text-slate-400 text-sm font-bold tracking-widest uppercase">Tap to Play</p>
+    </div>
+
+    <!-- Message Overlay -->
+    <div id="message-overlay" class="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center hidden opacity-0 transition-opacity duration-500">
+        <div class="bg-slate-800 p-8 rounded-3xl shadow-2xl text-center max-w-sm mx-4 transform transition-all scale-100 border border-slate-700">
+            <div class="text-6xl mb-4">🏆</div>
+            <h2 class="text-3xl font-extrabold text-white mb-2" id="msg-title">クリア！</h2>
+            
+            <div class="grid grid-cols-2 gap-4 mb-6">
+                <div class="bg-slate-900 rounded-xl p-3 border border-slate-700">
+                    <p class="text-slate-400 text-xs font-bold uppercase mb-1">Time</p>
+                    <p class="text-2xl font-black text-emerald-400 font-mono" id="final-time">00:00</p>
+                </div>
+                <div class="bg-slate-900 rounded-xl p-3 border border-slate-700">
+                    <p class="text-slate-400 text-xs font-bold uppercase mb-1">Moves</p>
+                    <p class="text-2xl font-black text-indigo-400" id="final-moves">0</p>
+                </div>
+            </div>
+
+            <button id="next-btn" onclick="nextLevel()" class="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-4 px-6 rounded-xl shadow-lg transition transform hover:-translate-y-0.5">
+                次のステージへ
+            </button>
+        </div>
+    </div>
+
+    <canvas id="fireworks-canvas" class="fixed top-0 left-0 pointer-events-none z-40"></canvas>
+
+    <script>
+        // Game Configuration
+        const colorMap = {
+            1: ['text-red-500', 'border-red-500'],
+            2: ['text-blue-500', 'border-blue-500'],
+            3: ['text-emerald-500', 'border-emerald-500'],
+            4: ['text-amber-500', 'border-amber-500'],
+            5: ['text-yellow-500', 'border-yellow-500'], // Level 2用
+            6: ['text-purple-600', 'border-purple-600'],
+            7: ['text-cyan-500', 'border-cyan-500'], 
+            8: ['text-rose-500', 'border-rose-500'], 
+            9: ['text-indigo-600', 'border-indigo-600']
+        };
+        
+        let cards = []; 
+        let flippedCards = []; 
+        let matchedPairs = 0;
+        let moves = 0;
+        let isLockBoard = false;
+        let currentLevel = 1;
+        let totalPairs = 8;
+
+        // タイムアウト管理用変数
+        let timerInterval;
+        let startTime;
+        let isTimerRunning = false;
+        let fireworksInterval; 
+        
+        let gameFinishTimeout = null;
+        let spinTimeout = null;
+        let flashTimeout = null;
+        let menuTimeout = null;
+        let cardSpinTimeouts = [];
+
+        const gridElement = document.getElementById('game-grid');
+        const movesElement = document.getElementById('moves');
+        const timerElement = document.getElementById('timer');
+        const pairsLeftElement = document.getElementById('pairs-left');
+        const overlayElement = document.getElementById('message-overlay');
+        const startOverlay = document.getElementById('start-overlay');
+        const finalMovesElement = document.getElementById('final-moves');
+        const finalTimeElement = document.getElementById('final-time');
+        const stageDisplayElement = document.getElementById('stage-display');
+        const msgTitleElement = document.getElementById('msg-title');
+        const nextBtnElement = document.getElementById('next-btn');
+        const statusBarElement = document.getElementById('status-bar');
+
+        // Level Data Generation
+        function getLevelCards(level) {
+            if (level === 1) {
+                // 16 cards (8 pairs)
+                return [1, 2, 3, 4, 6, 7, 8, 9, 1, 2, 3, 4, 6, 7, 8, 9];
+            } else {
+                // 36 cards (18 pairs)
+                // (1,9), (2,8), (3,7), (4,6) each 4 pairs = 16 pairs (32 cards)
+                // (5,5) 2 pairs = 4 cards
+                let deck = [];
+                // 1-4, 6-9 x 4 sets
+                for (let i = 0; i < 4; i++) {
+                     deck.push(1, 2, 3, 4, 6, 7, 8, 9);
+                }
+                // 5 x 4
+                deck.push(5, 5, 5, 5);
+                return deck;
+            }
+        }
+
+        // Start Button Action
+        function startGame() {
+            startOverlay.classList.add('opacity-0', 'pointer-events-none');
+            setTimeout(() => {
+                currentLevel = 1;
+                initGame();
+            }, 300);
+        }
+
+        // Reset
+        function resetGame() {
+            // 現在のレベルでリセット
+            initGame();
+        }
+
+        // Next Level
+        function nextLevel() {
+            closeOverlay();
+            // オーバーレイが完全に消えるのを待ってから初期化
+            setTimeout(() => {
+                if (currentLevel === 1) {
+                    currentLevel = 2;
+                } else {
+                    currentLevel = 1; // Loop back or finish
+                }
+                initGame();
+            }, 500);
+        }
+
+        // Init Game
+        function initGame() {
+            stopFireworks();
+            
+            // Cancel all animations
+            if (gameFinishTimeout) clearTimeout(gameFinishTimeout);
+            if (spinTimeout) clearTimeout(spinTimeout);
+            if (flashTimeout) clearTimeout(flashTimeout);
+            if (menuTimeout) clearTimeout(menuTimeout);
+            cardSpinTimeouts.forEach(t => clearTimeout(t));
+            cardSpinTimeouts = [];
+
+            cards = getLevelCards(currentLevel);
+            totalPairs = cards.length / 2;
+            flippedCards = [];
+            matchedPairs = 0;
+            moves = 0;
+            isLockBoard = false;
+            
+            // UI Update
+            movesElement.textContent = moves;
+            pairsLeftElement.textContent = totalPairs;
+            stageDisplayElement.textContent = `STAGE ${currentLevel}`;
+            gridElement.innerHTML = '';
+            
+            // Grid Layout & Sizing Adjustments based on Level
+            gridElement.classList.remove('grid-cols-4', 'grid-cols-6', 'stage-2');
+            statusBarElement.classList.remove('max-w-md', 'max-w-2xl');
+            gridElement.classList.remove('max-w-md', 'max-w-2xl');
+
+            if (currentLevel === 1) {
+                gridElement.classList.add('grid-cols-4', 'max-w-md');
+                statusBarElement.classList.add('max-w-md');
+            } else {
+                gridElement.classList.add('grid-cols-6', 'max-w-2xl', 'stage-2');
+                statusBarElement.classList.add('max-w-2xl');
+            }
+
+            stopTimer();
+            timerElement.textContent = "00:00";
+            startTimer();
+
+            shuffle(cards);
+
+            cards.forEach((number, index) => {
+                const cardContainer = document.createElement('div');
+                cardContainer.className = 'card-container';
+                
+                const card = document.createElement('div');
+                card.classList.add('card');
+                card.dataset.value = number;
+                card.dataset.index = index;
+                card.onclick = () => flipCard(card);
+
+                const front = document.createElement('div');
+                front.className = 'card-face card-front';
+                front.innerHTML = '<i class="fas fa-shapes opacity-60"></i>'; // Size handled by CSS
+
+                const back = document.createElement('div');
+                const colors = colorMap[number] || ['text-gray-700', 'border-gray-500'];
+                
+                back.className = `card-face card-back ${colors[0]} ${colors[1]}`;
+                back.textContent = number;
+
+                card.appendChild(front);
+                card.appendChild(back);
+                cardContainer.appendChild(card);
+                gridElement.appendChild(cardContainer);
+            });
+
+            // メニュー非表示
+            overlayElement.classList.add('hidden');
+            overlayElement.classList.remove('opacity-0'); 
+            overlayElement.style.opacity = ""; 
+        }
+
+        // Timer Logic
+        function startTimer() {
+            if (isTimerRunning) return;
+            isTimerRunning = true;
+            startTime = Date.now();
+            timerInterval = setInterval(updateTimer, 1000);
+        }
+
+        function stopTimer() {
+            isTimerRunning = false;
+            clearInterval(timerInterval);
+        }
+
+        function updateTimer() {
+            const currentTime = Date.now();
+            const elapsedTime = Math.floor((currentTime - startTime) / 1000);
+            const minutes = Math.floor(elapsedTime / 60).toString().padStart(2, '0');
+            const seconds = (elapsedTime % 60).toString().padStart(2, '0');
+            timerElement.textContent = `${minutes}:${seconds}`;
+        }
+
+        function shuffle(array) {
+            for (let i = array.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [array[i], array[j]] = [array[j], array[i]];
+            }
+        }
+
+        function flipCard(card) {
+            if (isLockBoard) return;
+            if (card.classList.contains('flipped')) return; 
+            if (card.classList.contains('matched-visible')) return; 
+
+            card.classList.add('flipped');
+            flippedCards.push(card);
+
+            if (flippedCards.length === 2) {
+                moves++;
+                movesElement.textContent = moves;
+                checkForMatch();
+            }
+        }
+
+        function checkForMatch() {
+            isLockBoard = true;
+            const card1 = flippedCards[0];
+            const card2 = flippedCards[1];
+            const val1 = parseInt(card1.dataset.value);
+            const val2 = parseInt(card2.dataset.value);
+
+            if (val1 + val2 === 10) {
+                disableCards();
+            } else {
+                unflipCards();
+            }
+        }
+
+        function disableCards() {
+            const card1 = flippedCards[0];
+            const card2 = flippedCards[1];
+
+            setTimeout(() => {
+                card1.classList.add('matched-visible', 'success-anim');
+                card2.classList.add('matched-visible', 'success-anim');
+                
+                showFloatingText(card1, "10!!");
+                showFloatingText(card2, "10!!");
+
+                setTimeout(() => {
+                    card1.classList.add('settled');
+                    card2.classList.add('settled');
+                }, 800);
+
+                matchedPairs++;
+                pairsLeftElement.textContent = totalPairs - matchedPairs;
+
+                flippedCards = [];
+                isLockBoard = false;
+
+                if (matchedPairs === totalPairs) {
+                    stopTimer(); 
+                    gameFinishTimeout = setTimeout(gameFinished, 800);
+                }
+            }, 400);
+        }
+
+        function showFloatingText(cardElement, text) {
+            const rect = cardElement.getBoundingClientRect();
+            
+            const floatText = document.createElement('div');
+            floatText.className = 'floating-text';
+            floatText.textContent = text;
+            
+            const centerX = rect.left + rect.width / 2;
+            const centerY = rect.top + rect.height / 2;
+            
+            floatText.style.left = `${centerX}px`;
+            floatText.style.top = `${centerY}px`;
+            floatText.style.transform = 'translate(-50%, -50%)';
+            
+            document.body.appendChild(floatText);
+            
+            setTimeout(() => {
+                floatText.remove();
+            }, 1000);
+        }
+
+        function unflipCards() {
+            const card1 = flippedCards[0];
+            const card2 = flippedCards[1];
+
+            setTimeout(() => {
+                card1.parentElement.classList.add('shake');
+                card2.parentElement.classList.add('shake');
+            }, 400);
+
+            setTimeout(() => {
+                card1.classList.remove('flipped');
+                card2.classList.remove('flipped');
+                card1.parentElement.classList.remove('shake');
+                card2.parentElement.classList.remove('shake');
+                
+                flippedCards = [];
+                isLockBoard = false;
+            }, 1000);
+        }
+
+        function gameFinished() {
+            finalMovesElement.textContent = moves;
+            finalTimeElement.textContent = timerElement.textContent;
+            
+            // Update Menu Text based on Level
+            if (currentLevel === 1) {
+                msgTitleElement.textContent = "クリア！";
+                nextBtnElement.textContent = "次のステージへ";
+                nextBtnElement.onclick = nextLevel;
+            } else {
+                msgTitleElement.textContent = "全ステージクリア！";
+                nextBtnElement.textContent = "最初に戻る";
+                nextBtnElement.onclick = nextLevel; // Will reset to 1
+            }
+
+            startFireworks();
+
+            const allCards = document.querySelectorAll('.card');
+            allCards.forEach((card, index) => {
+                const t = setTimeout(() => {
+                    card.classList.add('celebrate-spin');
+                }, index * 50);
+                cardSpinTimeouts.push(t);
+            });
+
+            spinTimeout = setTimeout(() => {
+                allCards.forEach(card => {
+                    card.classList.remove('celebrate-spin');
+                    card.classList.add('flash-red');
+                });
+            }, 3000);
+
+            menuTimeout = setTimeout(() => {
+                allCards.forEach(card => {
+                    card.classList.remove('flash-red');
+                });
+                
+                overlayElement.classList.remove('hidden');
+                setTimeout(() => {
+                    overlayElement.classList.remove('opacity-0');
+                }, 10);
+            }, 5000);
+        }
+
+        function closeOverlay() {
+            overlayElement.classList.add('opacity-0');
+            setTimeout(() => {
+                overlayElement.classList.add('hidden');
+            }, 500); 
+        }
+
+        // --- Fireworks Effect (Canvas) ---
+        const canvas = document.getElementById('fireworks-canvas');
+        const ctx = canvas.getContext('2d');
+        let particles = [];
+        let isFireworksActive = false;
+
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        function createParticle(x, y, color) {
+            const particleCount = 30;
+            for (let i = 0; i < particleCount; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const speed = Math.random() * 5 + 2;
+                particles.push({
+                    x: x,
+                    y: y,
+                    vx: Math.cos(angle) * speed,
+                    vy: Math.sin(angle) * speed,
+                    alpha: 1,
+                    color: color,
+                    size: Math.random() * 3 + 1,
+                    decay: Math.random() * 0.02 + 0.015
+                });
+            }
+        }
+
+        function updateFireworks() {
+            if (!isFireworksActive && particles.length === 0) return;
+
+            ctx.globalCompositeOperation = 'destination-out';
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.1)'; // Trails
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.globalCompositeOperation = 'lighter';
+
+            particles.forEach((p, index) => {
+                p.x += p.vx;
+                p.y += p.vy;
+                p.vy += 0.1; // Gravity
+                p.alpha -= p.decay;
+
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                ctx.fillStyle = p.color;
+                ctx.globalAlpha = p.alpha;
+                ctx.fill();
+
+                if (p.alpha <= 0) {
+                    particles.splice(index, 1);
+                }
+            });
+            
+            ctx.globalAlpha = 1;
+            requestAnimationFrame(updateFireworks);
+        }
+
+        function launchFirework() {
+            const x = Math.random() * canvas.width;
+            const y = Math.random() * (canvas.height / 2) + (canvas.height / 4);
+            const colors = ['#ff0000', '#00ff00', '#0000ff', '#ffff00', '#ff00ff', '#00ffff', '#ffffff'];
+            const color = colors[Math.floor(Math.random() * colors.length)];
+            createParticle(x, y, color);
+        }
+
+        function startFireworks() {
+            isFireworksActive = true;
+            particles = [];
+            fireworksInterval = setInterval(launchFirework, 400);
+            updateFireworks();
+        }
+
+        function stopFireworks() {
+            isFireworksActive = false;
+            clearInterval(fireworksInterval);
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            particles = [];
+        }
+
+        window.onload = () => {
+             // Initial Load
+        };
+
+    </script>
+</body>
+</html>
